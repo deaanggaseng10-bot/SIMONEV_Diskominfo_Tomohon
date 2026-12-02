@@ -2,22 +2,41 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Bidang extends Model
 {
-    protected $table = 'bidang';
+    use HasFactory;
 
-    protected $fillable = ['kode', 'nama', 'kepala', 'deskripsi'];
+    protected $table = 'bidangs';
 
-    public function users(): HasMany
+    protected $fillable = ['nama', 'kode'];
+
+    public const RESMI = [
+        'Sekretariat',
+        'Layanan Informasi Publik, Hubungan Media & Statistik',
+        'Penyelenggaraan e-Government',
+        'Penyelenggaraan Informatika & Persandian',
+    ];
+
+    public static function syncResmi(): void
     {
-        return $this->hasMany(User::class, 'bidang_id');
+        foreach (self::RESMI as $index => $nama) {
+            static::updateOrCreate(
+                ['nama' => $nama],
+                ['kode' => 'BDG-0' . ($index + 1)]
+            );
+        }
     }
 
-    public function kegiatan(): HasMany
+    public function kegiatans()
     {
         return $this->hasMany(Kegiatan::class, 'bidang_id');
+    }
+
+    public function users()
+    {
+        return $this->hasMany(User::class, 'bidang_id');
     }
 }

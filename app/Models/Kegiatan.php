@@ -2,186 +2,288 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Builder;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class Kegiatan extends Model
 {
-    protected $table = 'kegiatan';
+    use HasFactory;
 
-    public const STATUS = [
-        'belum_mulai' => ['Belum Mulai', 'secondary'],
-        'berjalan' => ['Berjalan', 'info'],
-        'selesai' => ['Selesai', 'success'],
-        'tertunda' => ['Tertunda', 'warning'],
+    protected $guarded = [];
+
+    protected $casts = [
+        'tanggal_mulai' => 'date',
+        'tanggal_selesai' => 'date',
+        'anggaran' => 'decimal:2',
+        'target_volume' => 'decimal:2',
+        'tahun_anggaran' => 'integer',
     ];
 
-    protected $fillable = [
-        'bidang_id', 'created_by', 'kode', 'nama', 'deskripsi', 'lokasi', 'penanggung_jawab',
-        'tanggal_mulai', 'tanggal_selesai', 'anggaran', 'sumber_dana', 'status', 'persen_progres',
-    ];
-
-    protected function casts(): array
+    public function getTable()
     {
-        return [
-            'tanggal_mulai' => 'date:Y-m-d',
-            'tanggal_selesai' => 'date:Y-m-d',
-            'anggaran' => 'decimal:2',
-            'persen_progres' => 'integer',
-        ];
+        if (!empty($this->table)) {
+            return $this->table;
+        }
+
+        return Schema::hasTable('kegiatan') ? 'kegiatan' : 'kegiatans';
     }
 
-    /* ---------- Relasi ---------- */
+    public static function progresTableName(): ?string
+    {
+        foreach (['progres', 'progres_kegiatan', 'progres_kegiatans'] as $tbl) {
+            if (Schema::hasTable($tbl)) {
+                return $tbl;
+            }
+        }
+        return null;
+    }
 
-    public function bidang(): BelongsTo
+    public static function realisasiTableName(): ?string
+    {
+        foreach (['realisasis', 'realisasi', 'realisasi_kegiatan', 'realisasi_kegiatans'] as $tbl) {
+            if (Schema::hasTable($tbl)) {
+                return $tbl;
+            }
+        }
+        return null;
+    }
+
+    public static function targetTableName(): ?string
+    {
+        foreach (['targets', 'target', 'target_kegiatan', 'target_kegiatans'] as $tbl) {
+            if (Schema::hasTable($tbl)) {
+                return $tbl;
+            }
+        }
+        return null;
+    }
+
+    public function bidangRelasi()
     {
         return $this->belongsTo(Bidang::class, 'bidang_id');
     }
 
-    public function pembuat(): BelongsTo
+    public function progresList()
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->hasMany(Progres::class, 'kegiatan_id');
     }
 
-    public function targets(): HasMany
+    public function realisasiList()
     {
-        return $this->hasMany(TargetKegiatan::class, 'kegiatan_id');
+        return $this->hasMany(Realisasi::class, 'kegiatan_id');
     }
 
-    public function riwayatProgres(): HasMany
+    public function evaluasiList()
     {
-        return $this->hasMany(ProgresKegiatan::class, 'kegiatan_id');
+        return $this->hasMany(Evaluasi::class, 'kegiatan_id');
     }
 
-    public function realisasi(): HasMany
+    public function getNamaBidangAttribute(): string
     {
-        return $this->hasMany(RealisasiKegiatan::class, 'kegiatan_id');
+        if ($this->relationLoaded('bidangRelasi') && $this->bidangRelasi) {
+            return $this->bidangRelasi->nama;
+        }
+        if ($this->bidang_id && Schema::hasTable('bidangs')) {
+            $b = Bidang::find($this->bidang_id);
+            if ($b) {
+                return $b->nama;
+            }
+        }
+        return (string) ($this->bidang ?: 'Sekretariat');
     }
 
-    public function dokumentasi(): HasMany
+    public function getTargetVolumeEfektifAttribute(): ?float
     {
-        return $this->hasMany(DokumentasiKegiatan::class, 'kegiatan_id');
-    }
-
-    public function evaluasi(): HasMany
-    {
-        return $this->hasMany(EvaluasiKegiatan::class, 'kegiatan_id');
-    }
-
-    /* ---------- Scope hak akses ---------- */
-
-    /** Kegiatan yang boleh dilihat user (operator = bidangnya saja). */
-    public function scopeVisibleTo(Builder $query, User $user): Builder
-    {
-        if ($user->isOperator()) {
-            return $query->where('bidang_id', $user->bidang_id ?? 0);
+        if ($this->target_volume !== null && (float) $this->target_volume > 0) {
+            return (float) $this->target_volume;
         }
 
-        return $query;
-    }
-
-    /** Kegiatan yang boleh dikelola user (pimpinan = tidak ada). */
-    public function scopeManageableBy(Builder $query, User $user): Builder
-    {
-        if ($user->isAdmin()) {
-            return $query;
-        }
-        if ($user->isOperator()) {
-            return $query->where('bidang_id', $user->bidang_id ?? 0);
-        }
-
-        return $query->whereRaw('1 = 0');
-    }
-
-    /** Eager-load standar untuk menghitung capaian & serapan anggaran. */
-    public function scopeDenganCapaian(Builder $query): Builder
-    {
-        return $query
-            ->with(['targets' => fn ($q) => $q->withSum('realisasi as realisasi_total', 'nilai')])
-            ->withSum('realisasi as serapan_total', 'anggaran');
-    }
-
-    /* ---------- Accessor ---------- */
-
-    public function getStatusLabelAttribute(): string
-    {
-        return self::STATUS[$this->status][0] ?? $this->status;
-    }
-
-    public function getStatusWarnaAttribute(): string
-    {
-        return self::STATUS[$this->status][1] ?? 'secondary';
-    }
-
-    public function getTerlambatAttribute(): bool
-    {
-        return $this->status !== 'selesai'
-            && $this->tanggal_selesai !== null
-            && $this->tanggal_selesai->lt(now()->startOfDay());
-    }
-
-    /** Persentase waktu yang sudah berjalan (0-100). */
-    public function getPersenWaktuAttribute(): int
-    {
-        $mulai = $this->tanggal_mulai;
-        $selesai = $this->tanggal_selesai;
-        if (! $mulai || ! $selesai) {
-            return 0;
-        }
-        $total = max(1, $mulai->diffInDays($selesai));
-        $lewat = $mulai->diffInDays(now()->startOfDay(), false);
-
-        return (int) max(0, min(100, round($lewat / $total * 100)));
-    }
-
-    /** Capaian rata-rata seluruh target (tiap indikator maks 100%). Null jika belum ada target. */
-    public function getCapaianAttribute(): ?float
-    {
-        $targets = $this->targets;
-        if ($targets->isEmpty()) {
-            return null;
+        $targetTbl = self::targetTableName();
+        if ($targetTbl) {
+            $cols = Schema::getColumnListing($targetTbl);
+            if (in_array('target_volume', $cols)) {
+                $sumTarget = (float) DB::table($targetTbl)
+                    ->where('kegiatan_id', $this->id)
+                    ->sum('target_volume');
+                if ($sumTarget > 0) {
+                    return $sumTarget;
+                }
+            }
+            if (in_array('nilai', $cols)) {
+                $sumNilai = (float) DB::table($targetTbl)
+                    ->where('kegiatan_id', $this->id)
+                    ->sum('nilai');
+                if ($sumNilai > 0) {
+                    return $sumNilai;
+                }
+            }
         }
 
-        return round($targets->avg(fn ($t) => min(100, $t->persen)), 2);
+        return null;
     }
 
-    public function getSerapanAttribute(): float
+    public function getRealisasiVolumeEfektifAttribute(): ?float
     {
-        if (array_key_exists('serapan_total', $this->attributes)) {
-            return (float) $this->attributes['serapan_total'];
+        $maxVol = 0.0;
+
+        $progresTbl = self::progresTableName();
+        if ($progresTbl && Schema::hasColumn($progresTbl, 'realisasi_volume')) {
+            $v = (float) DB::table($progresTbl)
+                ->where('kegiatan_id', $this->id)
+                ->max('realisasi_volume');
+            $maxVol = max($maxVol, $v);
         }
 
-        return (float) $this->realisasi()->sum('anggaran');
-    }
-
-    public function getPersenSerapanAttribute(): float
-    {
-        $pagu = (float) $this->anggaran;
-
-        return $pagu > 0 ? round($this->serapan / $pagu * 100, 2) : 0;
-    }
-
-    /* ---------- Logika bisnis ---------- */
-
-    /**
-     * Sinkronkan persen_progres & status dari riwayat progres terbaru.
-     */
-    public function sinkronkanProgres(): void
-    {
-        $terakhir = $this->riwayatProgres()->orderByDesc('tanggal')->orderByDesc('id')->first();
-        $persen = $terakhir ? $terakhir->persentase : 0;
-
-        $status = $this->status;
-        if ($persen >= 100) {
-            $status = 'selesai';
-        } elseif ($persen > 0 && in_array($status, ['belum_mulai', 'selesai'], true)) {
-            $status = 'berjalan';
-        } elseif ($persen === 0 && in_array($status, ['berjalan', 'selesai'], true)) {
-            $status = 'belum_mulai';
+        $realisasiTbl = self::realisasiTableName();
+        if ($realisasiTbl && Schema::hasColumn($realisasiTbl, 'realisasi_volume')) {
+            $v = (float) DB::table($realisasiTbl)
+                ->where('kegiatan_id', $this->id)
+                ->max('realisasi_volume');
+            $maxVol = max($maxVol, $v);
         }
 
-        $this->update(['persen_progres' => $persen, 'status' => $status]);
+        return $maxVol > 0 ? $maxVol : null;
+    }
+
+    public function getHasTargetDataAttribute(): bool
+    {
+        if ($this->target_volume !== null && (float) $this->target_volume > 0) {
+            return true;
+        }
+        $targetTbl = self::targetTableName();
+        if ($targetTbl) {
+            return DB::table($targetTbl)
+                ->where('kegiatan_id', $this->id)
+                ->exists();
+        }
+        return false;
+    }
+
+    public function getHasProgresDataAttribute(): bool
+    {
+        $progresTbl = self::progresTableName();
+        if ($progresTbl && DB::table($progresTbl)->where('kegiatan_id', $this->id)->exists()) {
+            return true;
+        }
+
+        $realisasiTbl = self::realisasiTableName();
+        if ($realisasiTbl && DB::table($realisasiTbl)->where('kegiatan_id', $this->id)->exists()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function getCapaianPersenAttribute(): ?float
+    {
+        $targetVol = $this->target_volume_efektif;
+        $realisasiVol = $this->realisasi_volume_efektif;
+
+        if ($targetVol !== null && $targetVol > 0 && $realisasiVol !== null) {
+            return round(min(100, max(0, ($realisasiVol / $targetVol) * 100)), 2);
+        }
+
+        $progresTbl = self::progresTableName();
+        if ($progresTbl) {
+            $cols = Schema::getColumnListing($progresTbl);
+            $progCol = in_array('progres', $cols) ? 'progres' : (in_array('persentase', $cols) ? 'persentase' : null);
+            if ($progCol) {
+                $maxProgres = (float) DB::table($progresTbl)
+                    ->where('kegiatan_id', $this->id)
+                    ->max($progCol);
+                if ($maxProgres > 0) {
+                    return round(min(100, max(0, $maxProgres)), 2);
+                }
+            }
+        }
+
+        if ($this->has_progres_data) {
+            return 0.0;
+        }
+
+        return null;
+    }
+
+    public function getPaguNumericAttribute(): float
+    {
+        $raw = (string) ($this->anggaran ?? 0);
+        $cleaned = preg_replace('/[^0-9.]/', '', $raw);
+        return (float) ($cleaned !== '' ? $cleaned : 0);
+    }
+
+    public function getRealisasiAnggaranNumericAttribute(): float
+    {
+        $realisasiTbl = self::realisasiTableName();
+        if (!$realisasiTbl) {
+            return 0.0;
+        }
+
+        $cols = Schema::getColumnListing($realisasiTbl);
+        $col = in_array('nilai_realisasi', $cols)
+            ? 'nilai_realisasi'
+            : (in_array('realisasi_anggaran', $cols) ? 'realisasi_anggaran' : (in_array('jumlah', $cols) ? 'jumlah' : null));
+
+        if (!$col) {
+            return 0.0;
+        }
+
+        return (float) DB::table($realisasiTbl)
+            ->where('kegiatan_id', $this->id)
+            ->sum($col);
+    }
+
+    public function getSerapanPersenAttribute(): float
+    {
+        $pagu = $this->pagu_numeric;
+        if ($pagu <= 0) {
+            return 0.0;
+        }
+        $realisasiRp = $this->realisasi_anggaran_numeric;
+        if ($realisasiRp <= 0) {
+            return 0.0;
+        }
+        return round(min(100, max(0, ($realisasiRp / $pagu) * 100)), 2);
+    }
+
+    public function getKategoriLabelAttribute(): string
+    {
+        if (!$this->has_target_data && !$this->has_progres_data) {
+            return 'Belum dinilai';
+        }
+
+        $capaian = $this->capaian_persen ?? 0.0;
+
+        if ($capaian >= 80) {
+            return 'Baik';
+        }
+        if ($capaian >= 60) {
+            return 'Cukup';
+        }
+        return 'Kurang';
+    }
+
+    public function getKategoriBadgeClassAttribute(): string
+    {
+        return match ($this->kategori_label) {
+            'Baik' => 'bg-success text-white',
+            'Cukup' => 'bg-warning text-dark',
+            'Kurang' => 'bg-danger text-white',
+            default => 'bg-secondary text-white',
+        };
+    }
+
+    public function getIsTerlambatAttribute(): bool
+    {
+        if (!$this->tanggal_selesai) {
+            return false;
+        }
+        $capaian = $this->capaian_persen ?? 0.0;
+        if ($capaian >= 100 || strtolower((string) $this->status) === 'selesai') {
+            return false;
+        }
+        return Carbon::today()->gt($this->tanggal_selesai->copy()->startOfDay());
     }
 }

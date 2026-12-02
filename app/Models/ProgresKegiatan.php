@@ -2,26 +2,25 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProgresKegiatan extends Model
 {
-    protected $table = 'progres_kegiatan';
+    use HasFactory;
 
-    protected $fillable = ['kegiatan_id', 'user_id', 'tanggal', 'persentase', 'catatan'];
+    protected $table = 'progres_kegiatan'; // Sesuaikan jika nama tabelnya beda
+    protected $guarded = ['id'];
 
-    protected function casts(): array
-    {
-        return ['tanggal' => 'date:Y-m-d', 'persentase' => 'integer'];
-    }
-
+    // Relasi ke Kegiatan
     public function kegiatan(): BelongsTo
     {
         return $this->belongsTo(Kegiatan::class, 'kegiatan_id');
     }
 
-    public function pelapor(): BelongsTo
+    // Relasi ke User / Pelapor (yang dicari controller)
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
     }

@@ -1,137 +1,188 @@
+<style>
+    .simonev-banner {
+        border-radius: 12px;
+        min-height: 98px;
+        background: linear-gradient(90deg, #0f2447 0%, #173a70 55%, #1d4ed8 100%);
+        box-shadow: 0 4px 14px rgba(15, 35, 70, 0.08);
+    }
+    .simonev-table {
+        font-size: 0.8125rem;
+    }
+    .simonev-table thead th {
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        padding-top: 0.65rem;
+        padding-bottom: 0.65rem;
+        white-space: nowrap;
+    }
+    .simonev-table tbody td {
+        padding-top: 0.55rem;
+        padding-bottom: 0.55rem;
+        vertical-align: middle;
+    }
+    .simonev-table .badge {
+        font-size: 0.7rem;
+        font-weight: 600;
+        padding: 0.25rem 0.5rem;
+    }
+</style>
+@php
+    $__rawURole = strtolower(trim((string) (auth()->user()->role ?? '')));
+    $__uRole = match ($__rawURole) {
+        'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+        'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+        'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+        default => str_replace(' ', '_', $__rawURole),
+    };
+    $__allowWrite = in_array($__uRole, ['administrator', 'pimpinan'], true);
+@endphp
 @extends('layouts.app')
-@section('title', 'Evaluasi: '.$kegiatan->nama)
-@section('heading', 'Evaluasi Kegiatan')
+@section('title', $kegiatan->nama)
+@section('heading', 'Detail Evaluasi Kegiatan')
 
 @section('content')
-@php
-    $u = auth()->user();
-    $capaian = $kegiatan->capaian;
-    [$kat, $warna] = kategori_capaian($capaian);
-    $bisaCatat = $u->isAdmin() || $u->isPimpinan();
-    $selisihWaktu = $kegiatan->persen_progres - $kegiatan->persen_waktu;
+@php 
+    $u = auth()->user(); 
+    $capaian = $kegiatan->capaian ?? 0; 
+    [$kat, $katWarna] = function_exists('kategori_capaian') ? kategori_capaian($capaian) : ['Cukup', 'warning']; 
 @endphp
 
-<div class="page-title">
-    <div><h3>{{ $kegiatan->nama }}</h3><p><span class="badge-soft badge-soft-primary">{{ $kegiatan->kode }}</span> {{ $kegiatan->bidang->nama }} · <x-status :kegiatan="$kegiatan" /></p></div>
-    <div class="d-flex gap-2"><a href="{{ route('kegiatan.show', $kegiatan) }}" class="btn btn-light"><i class="bi bi-arrow-left me-1"></i> Detail Kegiatan</a></div>
+<!-- Judul Halaman & Tombol Aksi -->
+<div class="page-title d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold mb-1">{{ $kegiatan->nama }}</h3>
+        <p class="mb-0 text-muted small">
+            <span class="badge-soft badge-soft-primary">{{ $kegiatan->kode }}</span> 
+            {{ $kegiatan->bidang?->nama ?? 'Tanpa Bidang' }} &bull; 
+            <span class="ms-1"><x-status :kegiatan="$kegiatan" /></span>
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url('kegiatan/' . $kegiatan->id) }}" class="btn btn-light shadow-sm">
+            <i class="bi bi-arrow-left me-1"></i> Kembali ke Kegiatan
+        </a>
+    </div>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-6 col-xl-3"><div class="stat-card"><div class="stat-icon ic-green"><i class="bi bi-bullseye"></i></div><div class="stat-value">{{ $capaian !== null ? angka($capaian, 1).'%' : '-' }}</div><div class="stat-label">Capaian Target</div><div class="stat-note"><span class="badge-soft badge-soft-{{ $warna }}">{{ $kat }}</span></div></div></div>
-    <div class="col-6 col-xl-3"><div class="stat-card"><div class="stat-icon ic-cyan"><i class="bi bi-graph-up-arrow"></i></div><div class="stat-value">{{ $kegiatan->persen_progres }}%</div><div class="stat-label">Progres Fisik</div><div class="stat-note">Waktu terpakai {{ $kegiatan->persen_waktu }}%</div></div></div>
-    <div class="col-6 col-xl-3"><div class="stat-card"><div class="stat-icon ic-amber"><i class="bi bi-cash-coin"></i></div><div class="stat-value">{{ angka($kegiatan->persen_serapan, 1) }}%</div><div class="stat-label">Serapan Anggaran</div><div class="stat-note">{{ rupiah($kegiatan->serapan) }} / {{ rupiah($kegiatan->anggaran) }}</div></div></div>
-    <div class="col-6 col-xl-3"><div class="stat-card"><div class="stat-icon {{ $selisihWaktu >= 0 ? 'ic-green' : 'ic-red' }}"><i class="bi bi-speedometer2"></i></div>
-        <div class="stat-value" style="font-size:1.3rem">{{ $kegiatan->status === 'selesai' ? 'Selesai' : ($selisihWaktu >= 0 ? 'Sesuai Jadwal' : 'Tertinggal') }}</div><div class="stat-label">Ketepatan Jadwal</div>
-        <div class="stat-note">Progres {{ $selisihWaktu >= 0 ? '+' : '' }}{{ $selisihWaktu }} poin dari rencana waktu</div></div></div>
-</div>
-
-<div class="row g-3 mb-3">
-    <div class="col-lg-7">
-        <div class="card-x h-100">
-            <div class="card-head"><h6><i class="bi bi-table text-info me-2"></i>Perbandingan Target vs Realisasi</h6></div>
-            <div class="table-responsive">
-                <table class="table table-modern">
-                    <thead><tr><th>Indikator</th><th class="text-end">Target</th><th class="text-end">Realisasi</th><th class="text-end">Selisih</th><th style="min-width:120px">Capaian</th></tr></thead>
-                    <tbody>
-                    @forelse ($kegiatan->targets as $t)
-                        @php $selisih = $t->total_realisasi - (float) $t->nilai_target; @endphp
-                        <tr>
-                            <td class="cell-title">{{ $t->indikator }}</td>
-                            <td class="text-end text-nowrap">{{ angka($t->nilai_target) }} {{ $t->satuan }}</td>
-                            <td class="text-end text-nowrap">{{ angka($t->total_realisasi) }} {{ $t->satuan }}</td>
-                            <td class="text-end text-nowrap {{ $selisih >= 0 ? 'text-success' : 'text-danger' }}">{{ $selisih >= 0 ? '+' : '' }}{{ angka($selisih) }}</td>
-                            <td><x-progress :value="min(100, $t->persen)" /><div class="cell-sub">{{ angka($t->persen, 1) }}% dari target</div></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5"><x-kosong pesan="Belum ada target. Tambahkan target agar evaluasi dapat dihitung." ikon="bullseye" /></td></tr>
-                    @endforelse
-                    </tbody>
-                </table>
-            </div>
+<!-- 3 Kotak Statistik Atas -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="stat-card p-3 border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="stat-icon ic-cyan mb-2"><i class="bi bi-graph-up-arrow"></i></div>
+            <div class="stat-value fw-bold fs-3">{{ $kegiatan->persen_progres }}%</div>
+            <div class="stat-label text-muted small">Progres Terakhir</div>
+            <div class="stat-note small text-muted">Waktu berjalan {{ $kegiatan->persen_waktu }}%</div>
         </div>
     </div>
-    <div class="col-lg-5">
-        <div class="card-x h-100">
-            <div class="card-head"><h6><i class="bi bi-bar-chart-fill text-info me-2"></i>Grafik Target vs Realisasi</h6></div>
-            <div class="card-body-x">
-                @if ($kegiatan->targets->isEmpty())<x-kosong pesan="Tidak ada data." ikon="bar-chart" />
-                @else<div style="height:260px"><canvas id="chartEval"></canvas></div>@endif
-            </div>
+    <div class="col-md-4">
+        <div class="stat-card p-3 border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="stat-icon ic-green mb-2"><i class="bi bi-bullseye"></i></div>
+            <div class="stat-value fw-bold fs-3">{{ function_exists('angka') ? angka($capaian, 1) : $capaian }}%</div>
+            <div class="stat-label text-muted small">Capaian Target</div>
+            <div class="stat-note mt-1"><span class="badge-soft badge-soft-{{ $katWarna }}">{{ $kat }}</span></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="stat-card p-3 border-0 shadow-sm rounded-4 bg-white h-100">
+            <div class="stat-icon ic-amber mb-2"><i class="bi bi-cash-coin"></i></div>
+            <div class="stat-value fw-bold fs-4">{{ function_exists('rupiah') ? rupiah($kegiatan->serapan) : $kegiatan->serapan }}</div>
+            <div class="stat-label text-muted small">Realisasi Kinerja Pegawai</div>
+            <div class="stat-note small text-muted">Pagu {{ function_exists('rupiah') ? rupiah($kegiatan->kinerja pegawai) : $kegiatan->kinerja pegawai }}</div>
         </div>
     </div>
 </div>
 
-<div class="card-x">
-    <div class="card-head">
-        <h6><i class="bi bi-chat-square-text-fill text-info me-2"></i>Catatan Evaluasi</h6>
-        @if ($bisaCatat)
-            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#evalModal" data-mode="create" data-action="{{ route('evaluasi.store', $kegiatan) }}" data-title="Tambah Catatan Evaluasi"><i class="bi bi-plus-lg me-1"></i> Tambah Catatan</button>
-        @endif
-    </div>
-    <div class="card-body-x">
-        @forelse ($kegiatan->evaluasi as $e)
-            <div class="border rounded-3 p-3 mb-3">
-                <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
-                    <div><strong>{{ $e->periode }}</strong> <span class="badge-soft badge-soft-{{ kategori_capaian($e->capaian)[1] }} ms-1">{{ $e->kategori ?: '-' }}{{ $e->capaian !== null ? ' · '.angka($e->capaian, 1).'%' : '' }}</span>
-                        <div class="cell-sub">oleh {{ $e->evaluator->name ?? '-' }} · {{ $e->created_at->translatedFormat('d M Y H:i') }}</div></div>
-                    @if ($u->isAdmin() || $e->user_id === $u->id)
-                    <div class="text-nowrap">
-                        <button class="btn btn-soft btn-icon" data-bs-toggle="modal" data-bs-target="#evalModal" data-mode="edit" data-title="Ubah Catatan Evaluasi" data-action="{{ route('evaluasi.update', $e) }}" data-item="{{ json_encode($e->only(['periode','kendala','rekomendasi','tindak_lanjut'])) }}"><i class="bi bi-pencil-square"></i></button>
-                        <button class="btn btn-outline-danger btn-icon" data-bs-toggle="modal" data-bs-target="#hapusModal" data-action="{{ route('evaluasi.destroy', $e) }}" data-nama="catatan evaluasi {{ $e->periode }}"><i class="bi bi-trash3"></i></button>
+<!-- Konten Utama Evaluasi -->
+<div class="row g-4">
+    <!-- Kolom Kiri: Form & Daftar Evaluasi -->
+    <div class="col-lg-8">
+        <!-- Form Tambah Catatan Evaluasi (Khusus Admin / Pimpinan) -->
+        @if ($u->isAdmin() || $u->isPimpinan())
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white py-3 px-4 border-bottom fw-bold">
+                <i class="bi bi-clipboard-plus text-primary me-2"></i> Tambah Catatan Evaluasi
+            </div>
+            <div class="card-body p-4">
+                <form action="{{ url('evaluasi/' . $kegiatan->id) }}" method="POST">
+                    @csrf
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Periode Evaluasi</label>
+                        <input type="text" name="periode" class="form-control @error('periode') is-invalid @enderror" value="{{ old('periode') }}" placeholder="Contoh: Triwulan I 2026" required>
+                        @error('periode')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
-                    @endif
-                </div>
-                <div class="row g-3 small">
-                    <div class="col-md-4"><div class="text-muted fw-semibold">Kendala</div>{{ $e->kendala ?: '—' }}</div>
-                    <div class="col-md-4"><div class="text-muted fw-semibold">Rekomendasi</div>{{ $e->rekomendasi }}</div>
-                    <div class="col-md-4"><div class="text-muted fw-semibold">Tindak Lanjut</div>{{ $e->tindak_lanjut ?: '—' }}</div>
-                </div>
-            </div>
-        @empty
-            <x-kosong pesan="Belum ada catatan evaluasi." ikon="chat-square" />
-        @endforelse
-    </div>
-</div>
 
-@if ($bisaCatat)
-<div class="modal fade crud-modal" id="evalModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <form method="POST" class="modal-content" data-create-action="{{ route('evaluasi.store', $kegiatan) }}">
-            @csrf
-            <input type="hidden" name="_method" value="PUT" disabled>
-            <input type="hidden" name="_modal" value="evalModal"><input type="hidden" name="_mode" value="create"><input type="hidden" name="_action" value="">
-            <div class="modal-header"><h5 class="modal-title" data-edit-title="Ubah Catatan Evaluasi">Tambah Catatan Evaluasi</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <div class="modal-body">
-                <div class="alert alert-info py-2 small">Capaian saat ini (<strong>{{ $capaian !== null ? angka($capaian, 1).'%' : '-' }}</strong>, kategori <strong>{{ $kat }}</strong>) akan tersimpan otomatis bersama catatan baru.</div>
-                <div class="row g-3">
-                    <div class="col-12"><label class="form-label">Periode Evaluasi *</label><input name="periode" class="form-control @error('periode') is-invalid @enderror" required maxlength="100" placeholder="mis. Triwulan III 2026"><x-error name="periode" /></div>
-                    <div class="col-12"><label class="form-label">Kendala</label><textarea name="kendala" rows="2" class="form-control" maxlength="2000"></textarea></div>
-                    <div class="col-12"><label class="form-label">Rekomendasi *</label><textarea name="rekomendasi" rows="3" class="form-control @error('rekomendasi') is-invalid @enderror" required maxlength="2000"></textarea><x-error name="rekomendasi" /></div>
-                    <div class="col-12"><label class="form-label">Tindak Lanjut</label><textarea name="tindak_lanjut" rows="2" class="form-control" maxlength="2000"></textarea></div>
-                </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Kendala / Hambatan (Opsional)</label>
+                        <textarea name="kendala" rows="3" class="form-control @error('kendala') is-invalid @enderror" placeholder="Sebutkan kendala jika ada...">{{ old('kendala') }}</textarea>
+                        @error('kendala')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Rekomendasi</label>
+                        <textarea name="rekomendasi" rows="3" class="form-control @error('rekomendasi') is-invalid @enderror" placeholder="Berikan rekomendasi perbaikan..." required>{{ old('rekomendasi') }}</textarea>
+                        @error('rekomendasi')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Tindak Lanjut (Opsional)</label>
+                        <textarea name="tindak_lanjut" rows="2" class="form-control @error('tindak_lanjut') is-invalid @enderror" placeholder="Rencana tindak lanjut...">{{ old('tindak_lanjut') }}</textarea>
+                        @error('tindak_lanjut')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+
+                    <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                        <i class="bi bi-save me-1"></i> Simpan Evaluasi
+                    </button>
+                </form>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary"><i class="bi bi-save me-1"></i> Simpan</button></div>
-        </form>
+        </div>
+        @endif
+
+        <!-- Daftar Riwayat Catatan Evaluasi -->
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white py-3 px-4 border-bottom fw-bold">
+                <i class="bi bi-clock-history text-primary me-2"></i> Riwayat Catatan Evaluasi
+            </div>
+            <div class="card-body p-4">
+                @forelse ($kegiatan->evaluasi as $eval)
+                    <div class="p-3 mb-3 border rounded-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div>
+                                <span class="fw-bold text-dark">{{ $eval->periode }}</span>
+                                <span class="text-muted small ms-2">Oleh: {{ $eval->evaluator->name ?? 'Administrator' }}</span>
+                            </div>
+                            <span class="badge bg-secondary">{{ $eval->created_at->format('d M Y') }}</span>
+                        </div>
+                        <div class="small mb-2">
+                            <strong>Kendala:</strong> {{ $eval->kendala ?: '—' }}
+                        </div>
+                        <div class="small mb-2">
+                            <strong>Rekomendasi:</strong> {{ $eval->rekomendasi }}
+                        </div>
+                        <div class="small text-muted">
+                            <strong>Tindak Lanjut:</strong> {{ $eval->tindak_lanjut ?: '—' }}
+                        </div>
+                    </div>
+                @empty
+                    <div class="text-center py-4 text-muted small">
+                        <i class="bi bi-journal-x fs-3 d-block mb-2"></i> Belum ada catatan evaluasi untuk kegiatan ini.
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    </div>
+
+    <!-- Kolom Kanan: Informasi -->
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm rounded-4 mb-4">
+            <div class="card-header bg-white py-3 px-4 border-bottom fw-bold">
+                <i class="bi bi-info-circle text-primary me-2"></i> Informasi Kegiatan
+            </div>
+            <div class="card-body p-4">
+                <p class="small text-muted mb-2"><strong>Penanggung Jawab:</strong> {{ $kegiatan->penanggung_jawab ?? '-' }}</p>
+                <p class="small text-muted mb-2"><strong>Lokasi:</strong> {{ $kegiatan->lokasi ?? '-' }}</p>
+                <p class="small text-muted mb-0"><strong>Sumber Dana:</strong> {{ $kegiatan->sumber_dana ?? '-' }}</p>
+            </div>
+        </div>
     </div>
 </div>
-@endif
 @endsection
-
-@if ($kegiatan->targets->isNotEmpty())
-@push('scripts')
-<script src="{{ asset('vendor/chartjs/chart.umd.js') }}"></script>
-<script>
-new Chart(document.getElementById('chartEval'), {
-    type: 'bar',
-    data: {
-        labels: @json($kegiatan->targets->map(fn ($t) => \Illuminate\Support\Str::limit($t->indikator, 22))->values()),
-        datasets: [
-            { label: 'Target', data: @json($kegiatan->targets->map(fn ($t) => (float) $t->nilai_target)->values()), backgroundColor: '#12305a', borderRadius: 6 },
-            { label: 'Realisasi', data: @json($kegiatan->targets->map(fn ($t) => $t->total_realisasi)->values()), backgroundColor: '#06b6d4', borderRadius: 6 }
-        ]
-    },
-    options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { position: 'bottom' } } }
-});
-</script>
-@endpush
-@endif

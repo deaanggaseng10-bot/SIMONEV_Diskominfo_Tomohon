@@ -1,7 +1,7 @@
 {{-- Tabel kegiatan gaya prototipe: klik baris untuk membuka detail. Variabel: $list --}}
 <div class="tw">
 <table class="table table-modern">
-    <thead><tr><th>Kode</th><th>Kegiatan</th><th>Bidang</th><th>Output</th><th>Capaian output</th><th>Serapan anggaran</th><th>Kategori</th></tr></thead>
+    <thead><tr><th>Kode</th><th>Kegiatan</th><th>Bidang</th><th>Output</th><th>Capaian output</th><th>Capaian Kinerja</th><th>Kategori</th></tr></thead>
     <tbody>
     @forelse ($list as $k)
         @php [$kat, $warna] = kategori_capaian($k->capaian); @endphp

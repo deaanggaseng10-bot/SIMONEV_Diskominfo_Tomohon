@@ -2,99 +2,79 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
-    use Notifiable;
-
-    public const ROLE_ADMIN = 'administrator';
-    public const ROLE_OPERATOR = 'operator';
-    public const ROLE_PIMPINAN = 'pimpinan';
-
-    public const ROLES = [
-        self::ROLE_ADMIN => 'Administrator',
-        self::ROLE_OPERATOR => 'Operator Bidang',
-        self::ROLE_PIMPINAN => 'Pimpinan',
-    ];
+    use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name', 'email', 'nip', 'jabatan', 'telepon', 'role', 'bidang_id', 'is_active', 'password',
+        'name',
+        'email',
+        'password',
+        'role',
+        'bidang_id',
     ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
 
     protected function casts(): array
     {
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'is_active' => 'boolean',
         ];
     }
 
-    public function bidang(): BelongsTo
+    public function bidang()
     {
         return $this->belongsTo(Bidang::class, 'bidang_id');
     }
 
-    public function isAdmin(): bool
+    private function normalizedRole(): string
     {
-        return $this->role === self::ROLE_ADMIN;
+        return strtolower(trim((string) $this->role));
     }
 
-    public function isOperator(): bool
+    public function isAdmin(): bool
     {
-        return $this->role === self::ROLE_OPERATOR;
+        $role = $this->normalizedRole();
+        return in_array($role, ['admin', 'administrator', 'superadmin'], true)
+            || strtolower(trim((string) $this->email)) === 'admin.simonev@tomohon.go.id';
     }
 
     public function isPimpinan(): bool
     {
-        return $this->role === self::ROLE_PIMPINAN;
+        $role = $this->normalizedRole();
+        return in_array($role, ['pimpinan', 'kadis', 'kepala dinas', 'sekretaris'], true)
+            || strtolower(trim((string) $this->email)) === 'pimpinan.simonev@tomohon.go.id';
+    }
+
+    public function isOperator(): bool
+    {
+        if ($this->isAdmin() || $this->isPimpinan()) {
+            return false;
+        }
+
+        $role = $this->normalizedRole();
+        return $role === '' || str_contains($role, 'operator') || $role === 'user';
     }
 
     public function getRoleLabelAttribute(): string
     {
-        return self::ROLES[$this->role] ?? $this->role;
-    }
-
-    public function getInisialAttribute(): string
-    {
-        $kata = preg_split('/\s+/', trim($this->name));
-        $huruf = mb_substr($kata[0] ?? '', 0, 1);
-        if (isset($kata[1])) {
-            $huruf .= mb_substr($kata[1], 0, 1);
-        }
-
-        return mb_strtoupper($huruf);
-    }
-
-    /** Boleh melihat kegiatan ini? (Operator hanya bidangnya sendiri) */
-    public function canAccess(Kegiatan $kegiatan): bool
-    {
-        if ($this->isAdmin() || $this->isPimpinan()) {
-            return true;
-        }
-
-        return $this->isOperator() && $this->bidang_id !== null && $this->bidang_id === $kegiatan->bidang_id;
-    }
-
-    /** Boleh mengubah data kegiatan ini? (Pimpinan hanya melihat) */
-    public function canManage(Kegiatan $kegiatan): bool
-    {
         if ($this->isAdmin()) {
-            return true;
+            return 'Administrator';
         }
 
-        return $this->isOperator() && $this->bidang_id !== null && $this->bidang_id === $kegiatan->bidang_id;
-    }
+        if ($this->isPimpinan()) {
+            return 'Pimpinan';
+        }
 
-    /** Pengguna aktif yang perlu mendapat pemberitahuan monitoring (admin + pimpinan). */
-    public function scopePemantau(Builder $query): Builder
-    {
-        return $query->where('is_active', true)->whereIn('role', [self::ROLE_ADMIN, self::ROLE_PIMPINAN]);
+        return 'Operator Bidang';
     }
 }

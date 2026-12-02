@@ -2,27 +2,27 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
 
-class EvaluasiKegiatan extends Model
+class Evaluasi extends Model
 {
-    protected $table = 'evaluasi_kegiatan';
+    use HasFactory;
 
-    protected $fillable = ['kegiatan_id', 'user_id', 'periode', 'capaian', 'kategori', 'kendala', 'rekomendasi', 'tindak_lanjut'];
+    protected $guarded = [];
 
-    protected function casts(): array
+    public function getTable()
     {
-        return ['capaian' => 'decimal:2'];
+        if (!empty($this->table)) {
+            return $this->table;
+        }
+
+        return Schema::hasTable('evaluasis') ? 'evaluasis' : 'evaluasi_kegiatan';
     }
 
-    public function kegiatan(): BelongsTo
+    public function kegiatan()
     {
         return $this->belongsTo(Kegiatan::class, 'kegiatan_id');
-    }
-
-    public function evaluator(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'user_id');
     }
 }

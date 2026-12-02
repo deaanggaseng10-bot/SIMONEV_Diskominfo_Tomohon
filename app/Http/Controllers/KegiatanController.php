@@ -2,141 +2,219 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Bidang;
 use App\Models\Kegiatan;
-use App\Models\Notifikasi;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class KegiatanController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request)
     {
-        $user = $this->user();
+        $table = $this->resolveTable();
+        $query = DB::table($table)->orderBy('id');
 
-        $kegiatan = Kegiatan::visibleTo($user)
-            ->with('bidang')
-            ->denganCapaian()
-            ->when($request->q, fn ($q, $kata) => $q->where(function ($w) use ($kata) {
-                $w->where('nama', 'like', "%{$kata}%")->orWhere('kode', 'like', "%{$kata}%");
-            }))
-            ->when($request->bidang_id, fn ($q, $id) => $q->where('bidang_id', $id))
-            ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->latest('tanggal_mulai')
-            ->paginate(10)
-            ->withQueryString();
-
-        $bidang = Bidang::orderBy('kode')->get();
-
-        return view('kegiatan.index', compact('kegiatan', 'bidang'));
-    }
-
-    public function show(Kegiatan $kegiatan): View
-    {
-        $this->pastikanBisaLihat($kegiatan);
-
-        $kegiatan->load([
-            'bidang', 'pembuat',
-            'targets' => fn ($q) => $q->withSum('realisasi as realisasi_total', 'nilai'),
-            'riwayatProgres' => fn ($q) => $q->with('pelapor')->orderByDesc('tanggal')->orderByDesc('id'),
-            'dokumentasi' => fn ($q) => $q->latest(),
-            'evaluasi' => fn ($q) => $q->with('evaluator')->latest(),
-        ]);
-        $kegiatan->loadSum('realisasi as serapan_total', 'anggaran');
-
-        // Data grafik riwayat progres (urut tanggal naik)
-        $grafik = $kegiatan->riwayatProgres->sortBy('tanggal')->values();
-
-        return view('kegiatan.show', compact('kegiatan', 'grafik'));
-    }
-
-    public function create(): View
-    {
-        return view('kegiatan.form', [
-            'kegiatan' => new Kegiatan(['status' => 'belum_mulai']),
-            'bidang' => $this->bidangUntukUser(),
-        ]);
-    }
-
-    public function store(Request $request): RedirectResponse
-    {
-        $data = $this->validasi($request);
-        $data['created_by'] = $this->user()->id;
-        $data['persen_progres'] = 0;
-        $kegiatan = Kegiatan::create($data);
-
-        Notifikasi::keBidang($kegiatan->bidang_id, 'Kegiatan baru', $kegiatan->nama, route('kegiatan.show', $kegiatan), 'calendar-plus');
-        if ($this->user()->isOperator()) {
-            Notifikasi::kePemantau('Kegiatan baru ditambahkan', $kegiatan->nama, route('kegiatan.show', $kegiatan), 'calendar-plus');
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $cols = Schema::hasTable($table) ? Schema::getColumnListing($table) : [];
+            $query->where(function ($q) use ($search, $cols) {
+                $first = true;
+                foreach (['kode', 'kode_kegiatan', 'nama_kegiatan', 'nama', 'bidang', 'kinerja_pegawai'] as $col) {
+                    if (in_array($col, $cols, true)) {
+                        if ($first) {
+                            $q->where($col, 'like', "%{$search}%");
+                            $first = false;
+                        } else {
+                            $q->orWhere($col, 'like', "%{$search}%");
+                        }
+                    }
+                }
+            });
         }
 
-        return redirect()->route('kegiatan.show', $kegiatan)->with('sukses', 'Kegiatan berhasil ditambahkan. Silakan tambahkan target kegiatan.');
-    }
-
-    public function edit(Kegiatan $kegiatan): View
-    {
-        $this->pastikanBisaKelola($kegiatan);
-
-        return view('kegiatan.form', [
-            'kegiatan' => $kegiatan,
-            'bidang' => $this->bidangUntukUser(),
-        ]);
-    }
-
-    public function update(Request $request, Kegiatan $kegiatan): RedirectResponse
-    {
-        $this->pastikanBisaKelola($kegiatan);
-        $kegiatan->update($this->validasi($request, $kegiatan));
-
-        return redirect()->route('kegiatan.show', $kegiatan)->with('sukses', 'Kegiatan berhasil diperbarui.');
-    }
-
-    public function destroy(Kegiatan $kegiatan): RedirectResponse
-    {
-        // Hapus file dokumentasi dari penyimpanan terlebih dahulu.
-        foreach ($kegiatan->dokumentasi as $dok) {
-            Storage::disk('local')->delete($dok->path);
-        }
-        $kegiatan->delete(); // target, progres, realisasi, dokumentasi, evaluasi ikut terhapus (cascade)
-
-        return redirect()->route('kegiatan.index')->with('sukses', 'Kegiatan beserta seluruh datanya berhasil dihapus.');
-    }
-
-    private function bidangUntukUser()
-    {
-        $user = $this->user();
-        $q = Bidang::orderBy('kode');
-        if ($user->isOperator()) {
-            $q->where('id', $user->bidang_id ?? 0);
+        if ($request->filled('bidang')) {
+            $bidang = trim((string) $request->input('bidang'));
+            if (Schema::hasColumn($table, 'bidang')) {
+                $query->where('bidang', $bidang);
+            }
         }
 
-        return $q->get();
+        $kegiatans = $query->paginate(15)->withQueryString();
+
+        $bidangs = Schema::hasColumn($table, 'bidang')
+            ? DB::table($table)->whereNotNull('bidang')->where('bidang', '!=', '')->distinct()->pluck('bidang')
+            : collect();
+
+        return view('kegiatan.index', compact('kegiatans', 'bidangs'));
     }
 
-    private function validasi(Request $request, ?Kegiatan $kegiatan = null): array
+    public function create()
     {
-        $data = $request->validate([
-            'bidang_id' => ['required', 'exists:bidang,id'],
-            'kode' => ['required', 'string', 'max:30', Rule::unique('kegiatan', 'kode')->ignore($kegiatan?->id)],
-            'nama' => ['required', 'string', 'max:255'],
-            'deskripsi' => ['nullable', 'string', 'max:3000'],
-            'lokasi' => ['nullable', 'string', 'max:255'],
-            'penanggung_jawab' => ['nullable', 'string', 'max:150'],
-            'tanggal_mulai' => ['required', 'date'],
-            'tanggal_selesai' => ['required', 'date', 'after_or_equal:tanggal_mulai'],
-            'anggaran' => ['required', 'numeric', 'min:0', 'max:999999999999999'],
-            'sumber_dana' => ['nullable', 'string', 'max:100'],
-            'status' => ['required', Rule::in(array_keys(Kegiatan::STATUS))],
+        $this->__enforceUscRole();
+        $this->__enforceOpWriteRole();
+
+        return view('kegiatan.create');
+    }
+
+    public function store(Request $request)
+    {
+        $this->__enforceUscRole();
+        $this->__enforceOpWriteRole();
+
+        $validated = $request->validate([
+            'kode'            => 'nullable|string|max:100',
+            'nama_kegiatan'   => 'required|string|max:255',
+            'bidang'          => 'nullable|string|max:255',
+            'kinerja_pegawai' => 'required|string|max:255',
+            'nilai_capaian'   => 'required|numeric|min:0|max:100',
+            'status'          => 'nullable|string|max:100',
+            'keterangan'      => 'nullable|string',
         ]);
 
-        // Operator hanya boleh membuat/mengubah kegiatan pada bidangnya sendiri.
-        if ($this->user()->isOperator()) {
-            $data['bidang_id'] = $this->user()->bidang_id;
+        $table = $this->resolveTable();
+        $cols = Schema::hasTable($table) ? Schema::getColumnListing($table) : [];
+        $now = now();
+
+        $candidates = [
+            'kode'            => $validated['kode'] ?? null,
+            'kode_kegiatan'   => $validated['kode'] ?? null,
+            'nama_kegiatan'   => $validated['nama_kegiatan'],
+            'nama'            => $validated['nama_kegiatan'],
+            'bidang'          => $validated['bidang'] ?? 'Sekretariat',
+            'kinerja_pegawai' => $validated['kinerja_pegawai'],
+            'nilai_capaian'   => (float) $validated['nilai_capaian'],
+            'status'          => $validated['status'] ?? 'Berjalan',
+            'keterangan'      => $validated['keterangan'] ?? null,
+            'created_at'      => $now,
+            'updated_at'      => $now,
+        ];
+
+        $payload = [];
+        foreach ($candidates as $col => $val) {
+            if (in_array($col, $cols, true)) {
+                $payload[$col] = $val;
+            }
         }
 
-        return $data;
+        DB::table($table)->insert($payload);
+
+        return redirect()->route('kegiatan.index')->with('success', 'Data kegiatan dan kinerja pegawai berhasil ditambahkan.');
+    }
+
+    public function show($id)
+    {
+        $table = $this->resolveTable();
+        $kegiatan = DB::table($table)->where('id', $id)->first();
+        abort_if(! $kegiatan, 404);
+
+        return view('kegiatan.show', compact('kegiatan'));
+    }
+
+    public function edit($id)
+    {
+        $this->__enforceUscRole();
+        $this->__enforceOpWriteRole();
+
+        $table = $this->resolveTable();
+        $kegiatan = DB::table($table)->where('id', $id)->first();
+        abort_if(! $kegiatan, 404);
+
+        return view('kegiatan.edit', compact('kegiatan'));
+    }
+
+    public function update(Request $request, $id)
+    {
+        $this->__enforceUscRole();
+        $this->__enforceOpWriteRole();
+
+        $validated = $request->validate([
+            'kode'            => 'nullable|string|max:100',
+            'nama_kegiatan'   => 'required|string|max:255',
+            'bidang'          => 'nullable|string|max:255',
+            'kinerja_pegawai' => 'required|string|max:255',
+            'nilai_capaian'   => 'required|numeric|min:0|max:100',
+            'status'          => 'nullable|string|max:100',
+            'keterangan'      => 'nullable|string',
+        ]);
+
+        $table = $this->resolveTable();
+        $exists = DB::table($table)->where('id', $id)->first();
+        abort_if(! $exists, 404);
+
+        $cols = Schema::hasTable($table) ? Schema::getColumnListing($table) : [];
+
+        $candidates = [
+            'kode'            => $validated['kode'] ?? null,
+            'kode_kegiatan'   => $validated['kode'] ?? null,
+            'nama_kegiatan'   => $validated['nama_kegiatan'],
+            'nama'            => $validated['nama_kegiatan'],
+            'bidang'          => $validated['bidang'] ?? 'Sekretariat',
+            'kinerja_pegawai' => $validated['kinerja_pegawai'],
+            'nilai_capaian'   => (float) $validated['nilai_capaian'],
+            'status'          => $validated['status'] ?? 'Berjalan',
+            'keterangan'      => $validated['keterangan'] ?? null,
+            'updated_at'      => now(),
+        ];
+
+        $payload = [];
+        foreach ($candidates as $col => $val) {
+            if (in_array($col, $cols, true)) {
+                $payload[$col] = $val;
+            }
+        }
+
+        DB::table($table)->where('id', $id)->update($payload);
+
+        return redirect()->route('kegiatan.index')->with('success', 'Data kegiatan dan kinerja pegawai berhasil diperbarui.');
+    }
+
+    public function destroy($id)
+    {
+        $this->__enforceUscRole(['administrator']);
+        $this->__enforceOpWriteRole();
+
+        $table = $this->resolveTable();
+        DB::table($table)->where('id', $id)->delete();
+
+        return redirect()->route('kegiatan.index')->with('success', 'Data kegiatan berhasil dihapus.');
+    }
+
+    private function resolveTable(): string
+    {
+        if (Schema::hasTable('kegiatans')) {
+            return 'kegiatans';
+        }
+        if (Schema::hasTable('kegiatan')) {
+            return 'kegiatan';
+        }
+        return (new Kegiatan())->getTable();
+    }
+
+    private function __enforceOpWriteRole(): void
+    {
+        $raw = strtolower(trim((string) (auth()->user()->role ?? '')));
+        $norm = match ($raw) {
+            'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+            'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+            'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+            default => str_replace(' ', '_', $raw),
+        };
+        if (! in_array($norm, ['administrator', 'operator'], true)) {
+            abort(403, 'Akses ditolak: hanya Administrator dan Operator Bidang yang dapat mengubah data modul ini.');
+        }
+    }
+
+    private function __enforceUscRole(array $allowed = ['administrator']): void
+    {
+        $raw = strtolower(trim((string) (auth()->user()->role ?? '')));
+        $norm = match ($raw) {
+            'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+            'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+            'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+            default => str_replace(' ', '_', $raw),
+        };
+        if (! in_array($norm, $allowed, true)) {
+            abort(403, 'Akses ditolak: role Anda tidak memiliki izin untuk aksi ini sesuai Use Case SIMONEV.');
+        }
     }
 }

@@ -102,28 +102,6 @@
             box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4);
         }
 
-        /* TOMBOL DAFTAR (SECONDARY) */
-        .btn-nav-register {
-            background: #F1F5F9;
-            color: #1E293B !important;
-            padding: 10px 22px;
-            border-radius: 30px;
-            font-weight: 800;
-            font-size: 13px;
-            text-decoration: none;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            border: 1px solid #CBD5E1;
-            transition: all 0.3s ease;
-        }
-
-        .btn-nav-register:hover {
-            transform: translateY(-2px);
-            background: #E2E8F0;
-            color: #0F172A !important;
-        }
-
         /* HERO SECTION */
         .hero-section {
             min-height: 100vh;
@@ -131,9 +109,9 @@
             align-items: center;
             justify-content: center;
             text-align: center;
-            padding: 120px 24px 60px 24px;
+            padding: 120px 40px 100px 24px;
             background: linear-gradient(rgba(15, 23, 42, 0.35), rgba(15, 23, 42, 0.55)), 
-                        url('{{ asset("images/Gedung Diskominfo Tomohon dalam Harmoni Digital.png") }}') center/cover no-repeat fixed;
+                        url('{{ asset("images/kominfo.jpeg") }}') center/cover no-repeat;
             color: #FFFFFF;
             position: relative;
         }
@@ -150,7 +128,7 @@
             background: rgba(15, 23, 42, 0.6);
             border: 1px solid rgba(255, 255, 255, 0.3);
             border-radius: 30px;
-            color: #FFFFFF !important; /* TEKS PUTIH */
+            color: #FFFFFF !important;
             font-size: 13px;
             font-weight: 800;
             margin-bottom: 24px;
@@ -366,6 +344,15 @@
             font-size: 13px;
             opacity: 0.9;
         }
+
+        @media (max-width: 900px) {
+            .landing-header { padding: 12px 20px; }
+            .hero-title { font-size: 32px; }
+            .section-container { padding: 64px 20px; }
+            .about-section { grid-template-columns: 1fr; padding: 32px 24px; }
+            .ft-container { grid-template-columns: 1fr; gap: 28px; }
+            .ft-unima-style { padding: 48px 20px 0 20px; }
+        }
     </style>
 </head>
 <body>
@@ -391,15 +378,6 @@
                 <a href="{{ route('login') }}" class="btn-nav-login">
                     <i class="bi bi-box-arrow-in-right"></i> LOGIN
                 </a>
-                @if(Route::has('register'))
-                    <a href="{{ route('register') }}" class="btn-nav-register">
-                        <i class="bi bi-person-plus-fill"></i> DAFTAR
-                    </a>
-                @else
-                    <a href="{{ route('login') }}" class="btn-nav-register">
-                        <i class="bi bi-person-plus-fill"></i> DAFTAR
-                    </a>
-                @endif
             @endauth
         </div>
     </header>
@@ -460,7 +438,7 @@
                     <i class="bi bi-clipboard-data-fill"></i>
                 </div>
                 <h3>Evaluasi & Capaian</h3>
-                <p>Analisis perbandingan target versus realisasi fisik serta serapan anggaran secara otomatis dan sistematis.</p>
+                <p>Analisis perbandingan target versus realisasi fisik serta Capaian Kinerja secara otomatis dan sistematis.</p>
             </div>
 
             <div class="feature-card" data-aos="fade-up" data-aos-delay="500">
@@ -512,7 +490,7 @@
 
     </div>
 
-    <!-- Footer Unima Style -->
+    <!-- Footer Style -->
     <footer class="ft-unima-style">
         <div class="ft-container">
             <div class="ft-col">
@@ -547,12 +525,6 @@
                     <li><a href="https://tomohon.go.id" target="_blank"><i class="bi bi-chevron-right"></i> Portal Pemkot Tomohon</a></li>
                 </ul>
             </div>
-
-            <div class="ft-col">
-                <h5>Visi & Misi</h5>
-                <p class="ft-desc">Bersama Mewujudkan Kota Tomohon Maju, Berdaya Saing, dan Sejahtera Berbasis Teknologi Digital.</p>
-            </div>
-        </div>
 
         <div class="ft-bottom-bar">
             © 2026 Dinas Komunikasi dan Informatika Kota Tomohon · SIMONEV Digital System

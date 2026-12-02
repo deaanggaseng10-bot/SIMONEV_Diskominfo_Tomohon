@@ -3,96 +3,169 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bidang;
-use App\Models\EvaluasiKegiatan;
+use App\Models\Evaluasi;
 use App\Models\Kegiatan;
-use App\Models\Notifikasi;
-use Illuminate\Http\RedirectResponse;
+use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Schema;
 
 class EvaluasiController extends Controller
 {
-    public function index(Request $request): View
+    private function resolveEvaluasiTable(): ?string
     {
-        $kegiatan = Kegiatan::visibleTo($this->user())
-            ->with('bidang')
-            ->denganCapaian()
-            ->withCount('evaluasi')
-            ->when($request->q, fn ($q, $kata) => $q->where(function ($w) use ($kata) {
-                $w->where('nama', 'like', "%{$kata}%")->orWhere('kode', 'like', "%{$kata}%");
-            }))
-            ->when($request->bidang_id, fn ($q, $id) => $q->where('bidang_id', $id))
-            ->when($request->status, fn ($q, $s) => $q->where('status', $s))
-            ->latest('tanggal_mulai')
-            ->paginate(10)
-            ->withQueryString();
+        foreach (['evaluasis', 'evaluasi_kegiatan', 'evaluasi_kegiatans'] as $tbl) {
+            if (Schema::hasTable($tbl)) {
+                return $tbl;
+            }
+        }
+        return null;
+    }
 
-        return view('evaluasi.index', [
-            'kegiatan' => $kegiatan,
-            'bidang' => Bidang::orderBy('kode')->get(),
+    public function index(Request $request)
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $query = Kegiatan::with('bidangRelasi');
+
+        if ($user && $user->isOperator() && !empty($user->bidang_id)) {
+            $query->where('bidang_id', (int) $user->bidang_id);
+        }
+
+        $qText = trim((string) ($request->q ?? $request->search ?? ''));
+        if ($qText !== '') {
+            $query->where(function ($sub) use ($qText) {
+                $sub->where('nama_kegiatan', 'like', "%{$qText}%")
+                    ->orWhere('kode', 'like', "%{$qText}%")
+                    ->orWhere('kode_sub_kegiatan', 'like', "%{$qText}%")
+                    ->orWhere('bidang', 'like', "%{$qText}%");
+            });
+        }
+
+        $bidangFilter = $request->bidang_id ?? $request->bidang ?? null;
+        if (!empty($bidangFilter) && $bidangFilter !== 'semua') {
+            if (is_numeric($bidangFilter)) {
+                $query->where('bidang_id', (int) $bidangFilter);
+            } else {
+                $query->where('bidang', 'like', "%{$bidangFilter}%");
+            }
+        }
+
+        $kegiatan = $query->orderBy('id')->get()->values();
+        $bidangs = Schema::hasTable('bidangs') ? Bidang::orderBy('id')->get() : collect();
+
+        $evaluasiTable = $this->resolveEvaluasiTable();
+        $evaluasis = $evaluasiTable
+            ? Evaluasi::with('kegiatan')->orderByDesc('id')->get()
+            : collect();
+
+        return view('evaluasi.index', compact('kegiatan', 'bidangs', 'evaluasis'));
+    }
+
+    public function create(Request $request)
+    {
+        $this->__enforceUscRole();
+        $this->__enforceEvalWriteRole();
+        $this->guardEvaluasiWrite();
+        /** @var User $user */
+        $user = $request->user();
+        if ($user && $user->isPimpinan()) {
+            abort(403);
+        }
+
+        $kegiatanQuery = Kegiatan::orderBy('nama_kegiatan');
+        if ($user && $user->isOperator() && !empty($user->bidang_id)) {
+            $kegiatanQuery->where('bidang_id', (int) $user->bidang_id);
+        }
+        $kegiatanList = $kegiatanQuery->get();
+
+        return view('evaluasi.create', compact('kegiatanList'));
+    }
+
+    public function store(Request $request)
+    {
+        $this->__enforceUscRole();
+        $this->__enforceEvalWriteRole();
+        $this->guardEvaluasiWrite();
+        /** @var User $user */
+        $user = $request->user();
+        if ($user && $user->isPimpinan()) {
+            abort(403);
+        }
+
+        $validated = $request->validate([
+            'kegiatan_id' => ['required', 'integer'],
+            'evaluasi' => ['required', 'string'],
+            'keterangan' => ['nullable', 'string'],
         ]);
-    }
 
-    public function show(Kegiatan $kegiatan): View
-    {
-        $this->pastikanBisaLihat($kegiatan);
+        $kegiatan = Kegiatan::findOrFail($validated['kegiatan_id']);
 
-        $kegiatan->load([
-            'bidang',
-            'targets' => fn ($q) => $q->withSum('realisasi as realisasi_total', 'nilai'),
-            'evaluasi' => fn ($q) => $q->with('evaluator')->latest(),
+        Evaluasi::create([
+            'kegiatan_id' => $kegiatan->id,
+            'evaluasi' => $validated['evaluasi'],
+            'keterangan' => $validated['keterangan'] ?? null,
         ]);
-        $kegiatan->loadSum('realisasi as serapan_total', 'anggaran');
 
-        return view('evaluasi.show', compact('kegiatan'));
+        return redirect()->route('evaluasi.index')->with('success', 'Catatan evaluasi berhasil disimpan.');
     }
 
-    public function store(Request $request, Kegiatan $kegiatan): RedirectResponse
+    public function destroy(Request $request, $id)
     {
-        $data = $this->validasi($request);
+        $this->__enforceUscRole(['administrator']);
+        $this->__enforceEvalWriteRole();
+        $this->guardEvaluasiWrite();
+        /** @var User $user */
+        $user = $request->user();
+        if ($user && $user->isPimpinan()) {
+            abort(403);
+        }
 
-        $kegiatan->load(['targets' => fn ($q) => $q->withSum('realisasi as realisasi_total', 'nilai')]);
-        $capaian = $kegiatan->capaian;
-        $data['capaian'] = $capaian;
-        $data['kategori'] = kategori_capaian($capaian)[0];
-        $data['user_id'] = $this->user()->id;
-        $kegiatan->evaluasi()->create($data);
+        $evaluasi = Evaluasi::findOrFail($id);
+        $evaluasi->delete();
 
-        Notifikasi::keBidang($kegiatan->bidang_id, 'Evaluasi baru pada kegiatan Anda', $kegiatan->nama, route('evaluasi.show', $kegiatan), 'clipboard-data');
-
-        return back()->with('sukses', 'Catatan evaluasi berhasil disimpan.');
+        return redirect()->route('evaluasi.index')->with('success', 'Catatan evaluasi dihapus.');
     }
 
-    public function update(Request $request, EvaluasiKegiatan $catatan): RedirectResponse
+    private function guardEvaluasiWrite(): void
     {
-        $this->pastikanHakCatatan($catatan);
-        $catatan->update($this->validasi($request));
-
-        return back()->with('sukses', 'Catatan evaluasi berhasil diperbarui.');
+        $raw = strtolower(trim((string) (auth()->user()->role ?? '')));
+        $norm = match ($raw) {
+            'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+            'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+            'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+            default => str_replace(' ', '_', $raw),
+        };
+        if (! in_array($norm, ['administrator', 'pimpinan'], true)) {
+            abort(403, 'Operator Bidang tidak memiliki hak akses mengubah Evaluasi.');
+        }
     }
 
-    public function destroy(EvaluasiKegiatan $catatan): RedirectResponse
+    private function __enforceEvalWriteRole(): void
     {
-        $this->pastikanHakCatatan($catatan);
-        $catatan->delete();
-
-        return back()->with('sukses', 'Catatan evaluasi berhasil dihapus.');
+        $raw = strtolower(trim((string) (auth()->user()->role ?? '')));
+        $norm = match ($raw) {
+            'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+            'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+            'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+            default => str_replace(' ', '_', $raw),
+        };
+        if (! in_array($norm, ['administrator', 'pimpinan'], true)) {
+            abort(403, 'Akses ditolak: hanya Administrator dan Pimpinan yang dapat mengubah Evaluasi.');
+        }
     }
 
-    /** Admin boleh semua; pimpinan hanya catatan miliknya sendiri. */
-    private function pastikanHakCatatan(EvaluasiKegiatan $catatan): void
+    private function __enforceUscRole(array $allowed = ['administrator', 'pimpinan']): void
     {
-        $user = $this->user();
-        abort_unless($user->isAdmin() || $catatan->user_id === $user->id, 403, 'Anda hanya dapat mengubah catatan evaluasi milik sendiri.');
-    }
-
-    private function validasi(Request $request): array
-    {
-        return $request->validate([
-            'periode' => ['required', 'string', 'max:100'],
-            'kendala' => ['nullable', 'string', 'max:2000'],
-            'rekomendasi' => ['required', 'string', 'max:2000'],
-            'tindak_lanjut' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $raw = strtolower(trim((string) (auth()->user()->role ?? '')));
+        $norm = match ($raw) {
+            'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+            'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+            'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+            default => str_replace(' ', '_', $raw),
+        };
+        if (! in_array($norm, $allowed, true)) {
+            abort(403, 'Akses ditolak: role Anda tidak memiliki izin untuk aksi ini sesuai Use Case SIMONEV.');
+        }
     }
 }

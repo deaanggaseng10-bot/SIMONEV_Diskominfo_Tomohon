@@ -1,81 +1,125 @@
+@php
+    $__rawURole = strtolower(trim((string) (auth()->user()->role ?? '')));
+    $__uRole = match ($__rawURole) {
+        'admin', 'administrator', 'superadmin', 'super_admin' => 'administrator',
+        'operator', 'operator_bidang', 'operator bidang', 'op_bidang' => 'operator',
+        'pimpinan', 'kepala_dinas', 'kadis' => 'pimpinan',
+        default => str_replace(' ', '_', $__rawURole),
+    };
+    $__allowWrite = in_array($__uRole, ['administrator', 'operator'], true);
+@endphp
 @extends('layouts.app')
-@php $edit = $kegiatan->exists; @endphp
-@section('title', $edit ? 'Ubah Kegiatan' : 'Tambah Kegiatan')
-@section('heading', $edit ? 'Ubah Kegiatan' : 'Tambah Kegiatan')
 
 @section('content')
-<div class="page-title">
-    <div><h3>{{ $edit ? 'Ubah Kegiatan' : 'Tambah Kegiatan' }}</h3><p>Isi data induk kegiatan. Target, progres, realisasi, dan dokumentasi diisi setelah kegiatan tersimpan.</p></div>
-    <a href="{{ $edit ? route('kegiatan.show', $kegiatan) : route('kegiatan.index') }}" class="btn btn-light"><i class="bi bi-arrow-left me-1"></i> Kembali</a>
-</div>
-
-<form method="POST" action="{{ $edit ? route('kegiatan.update', $kegiatan) : route('kegiatan.store') }}" class="card-x">
-    @csrf
-    @if ($edit) @method('PUT') @endif
-    <div class="card-body-x">
-        <div class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label">Kode Kegiatan *</label>
-                <input name="kode" value="{{ old('kode', $kegiatan->kode) }}" class="form-control @error('kode') is-invalid @enderror" required maxlength="30" placeholder="mis. IKP-003">
-                <x-error name="kode" />
-            </div>
-            <div class="col-md-9">
-                <label class="form-label">Nama Kegiatan *</label>
-                <input name="nama" value="{{ old('nama', $kegiatan->nama) }}" class="form-control @error('nama') is-invalid @enderror" required maxlength="255">
-                <x-error name="nama" />
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">Bidang Pelaksana *</label>
-                <select name="bidang_id" class="form-select @error('bidang_id') is-invalid @enderror" required>
-                    @if ($bidang->count() > 1)<option value="">— Pilih bidang —</option>@endif
-                    @foreach ($bidang as $b)<option value="{{ $b->id }}" @selected(old('bidang_id', $kegiatan->bidang_id) == $b->id)>{{ $b->nama }}</option>@endforeach
-                </select>
-                <x-error name="bidang_id" />
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">Penanggung Jawab</label>
-                <input name="penanggung_jawab" value="{{ old('penanggung_jawab', $kegiatan->penanggung_jawab) }}" class="form-control" maxlength="150">
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Tanggal Mulai *</label>
-                <input type="date" name="tanggal_mulai" value="{{ old('tanggal_mulai', optional($kegiatan->tanggal_mulai)->format('Y-m-d')) }}" class="form-control @error('tanggal_mulai') is-invalid @enderror" required>
-                <x-error name="tanggal_mulai" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Tanggal Selesai *</label>
-                <input type="date" name="tanggal_selesai" value="{{ old('tanggal_selesai', optional($kegiatan->tanggal_selesai)->format('Y-m-d')) }}" class="form-control @error('tanggal_selesai') is-invalid @enderror" required>
-                <x-error name="tanggal_selesai" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Pagu Anggaran (Rp) *</label>
-                <input type="number" step="0.01" min="0" name="anggaran" value="{{ old('anggaran', $kegiatan->anggaran ?? 0) }}" class="form-control @error('anggaran') is-invalid @enderror" required>
-                <x-error name="anggaran" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Sumber Dana</label>
-                <input name="sumber_dana" value="{{ old('sumber_dana', $kegiatan->sumber_dana) }}" class="form-control" maxlength="100" placeholder="APBD / DAK / lainnya">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">Lokasi</label>
-                <input name="lokasi" value="{{ old('lokasi', $kegiatan->lokasi) }}" class="form-control" maxlength="255">
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">Status *</label>
-                <select name="status" class="form-select @error('status') is-invalid @enderror" required>
-                    @foreach (\App\Models\Kegiatan::STATUS as $k => $s)<option value="{{ $k }}" @selected(old('status', $kegiatan->status) === $k)>{{ $s[0] }}</option>@endforeach
-                </select>
-                <div class="form-text">Status akan otomatis menyesuaikan saat progres dicatat (100% = Selesai).</div>
-                <x-error name="status" />
-            </div>
-            <div class="col-12">
-                <label class="form-label">Deskripsi</label>
-                <textarea name="deskripsi" rows="4" class="form-control" maxlength="3000">{{ old('deskripsi', $kegiatan->deskripsi) }}</textarea>
-            </div>
+<div class="container-fluid px-4 pt-3">
+    <div class="shadow-sm mb-4 text-white rounded-4 d-flex justify-content-between align-items-center flex-wrap" 
+         style="background: linear-gradient(135deg, #1d4ed8 0%, #3b82f6 50%, #1e40af 100%); padding: 2rem 2.5rem; border: 1px solid rgba(255,255,255,0.1);">
+        <div>
+            <div class="small text-white-50 text-uppercase fw-semibold mb-1" style="letter-spacing: 1px;">SIMONEV / KELOLA DATA</div>
+            <h3 class="fw-bold mb-1 text-white" style="font-size: 1.75rem;">{{ isset($kegiatan->id) ? 'Edit Kegiatan' : 'Tambah Kegiatan Baru' }}</h3>
+            <p class="mb-0 text-white-50 small">Formulir pengelolaan data kegiatan.</p>
+        </div>
+        <div>
+            <a href="{{ route('kegiatan.index') }}" class="btn btn-light fw-bold px-3 py-2 shadow-sm"><i class="bi bi-arrow-left"></i> Kembali</a>
         </div>
     </div>
-    <div class="p-3 border-top d-flex justify-content-end gap-2">
-        <a href="{{ $edit ? route('kegiatan.show', $kegiatan) : route('kegiatan.index') }}" class="btn btn-light">Batal</a>
-        <button class="btn btn-primary"><i class="bi bi-save me-1"></i> Simpan Kegiatan</button>
+</div>
+
+<div class="container-fluid px-4 pb-4">
+    <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
+        <form action="{{ isset($kegiatan->id) ? route('kegiatan.update', $kegiatan->id) : route('kegiatan.store') }}" method="POST">
+            @csrf
+            @if(isset($kegiatan->id))
+                @method('PUT')
+            @endif
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Bidang *</label>
+                    <select name="bidang_id" class="form-select shadow-none @error('bidang_id') is-invalid @enderror" required>
+                        <option value="">-- Pilih Bidang --</option>
+                        <option value="1" {{ (old('bidang_id', $kegiatan->bidang_id ?? '') == 1) ? 'selected' : '' }}>Aplikasi Informatika dan Persandian</option>
+                        <option value="2" {{ (old('bidang_id', $kegiatan->bidang_id ?? '') == 2) ? 'selected' : '' }}>Infrastruktur TIK</option>
+                        <option value="3" {{ (old('bidang_id', $kegiatan->bidang_id ?? '') == 3) ? 'selected' : '' }}>Informasi dan Komunikasi Publik</option>
+                        <option value="4" {{ (old('bidang_id', $kegiatan->bidang_id ?? '') == 4) ? 'selected' : '' }}>Sekretariat</option>
+                    </select>
+                    @error('bidang_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Kode Kegiatan *</label>
+                    <input type="text" name="kode" value="{{ old('kode', $kegiatan->kode ?? '') }}" class="form-control shadow-none @error('kode') is-invalid @enderror" placeholder="Contoh: APT-01" required>
+                    @error('kode')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold text-dark">Nama Kegiatan *</label>
+                <input type="text" name="nama" value="{{ old('nama', $kegiatan->nama ?? '') }}" class="form-control shadow-none @error('nama') is-invalid @enderror" placeholder="Masukkan nama kegiatan..." required>
+                @error('nama')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold text-dark">Deskripsi</label>
+                <textarea name="deskripsi" class="form-control shadow-none @error('deskripsi') is-invalid @enderror" rows="3" placeholder="Deskripsi kegiatan...">{{ old('deskripsi', $kegiatan->deskripsi ?? '') }}</textarea>
+                @error('deskripsi')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Tanggal Mulai *</label>
+                    <input type="date" name="tanggal_mulai" value="{{ old('tanggal_mulai', $kegiatan->tanggal_mulai ?? '') }}" class="form-control shadow-none @error('tanggal_mulai') is-invalid @enderror" required>
+                    @error('tanggal_mulai')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Tanggal Selesai *</label>
+                    <input type="date" name="tanggal_selesai" value="{{ old('tanggal_selesai', $kegiatan->tanggal_selesai ?? '') }}" class="form-control shadow-none @error('tanggal_selesai') is-invalid @enderror" required>
+                    @error('tanggal_selesai')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Kinerja Pegawai (Rp) *</label>
+                    <input type="number" step="any" name="anggaran" value="{{ old('anggaran', $kegiatan->anggaran ?? '') }}" class="form-control shadow-none @error('anggaran') is-invalid @enderror" placeholder="Contoh: 50000000" required>
+                    @error('anggaran')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Sumber Dana</label>
+                    <input type="text" name="sumber_dana" value="{{ old('sumber_dana', $kegiatan->sumber_dana ?? '') }}" class="form-control shadow-none @error('sumber_dana') is-invalid @enderror" placeholder="Contoh: APBD Tomohon">
+                    @error('sumber_dana')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Lokasi</label>
+                    <input type="text" name="lokasi" value="{{ old('lokasi', $kegiatan->lokasi ?? '') }}" class="form-control shadow-none @error('lokasi') is-invalid @enderror" placeholder="Lokasi kegiatan...">
+                    @error('lokasi')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold text-dark">Penanggung Jawab</label>
+                    <input type="text" name="penanggung_jawab" value="{{ old('penanggung_jawab', $kegiatan->penanggung_jawab ?? '') }}" class="form-control shadow-none @error('penanggung_jawab') is-invalid @enderror" placeholder="Nama penanggung jawab...">
+                    @error('penanggung_jawab')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold text-dark">Status Kegiatan *</label>
+                <select name="status" class="form-select shadow-none @error('status') is-invalid @enderror" required>
+                    <option value="belum_mulai" {{ old('status', $kegiatan->status ?? '') == 'belum_mulai' ? 'selected' : '' }}>Belum Mulai</option>
+                    <option value="berjalan" {{ old('status', $kegiatan->status ?? '') == 'berjalan' ? 'selected' : '' }}>Berjalan</option>
+                    <option value="selesai" {{ old('status', $kegiatan->status ?? '') == 'selesai' ? 'selected' : '' }}>Selesai</option>
+                </select>
+                @error('status')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            </div>
+
+            <div class="text-end mt-4">
+                <button type="submit" class="btn text-white fw-bold px-4 py-2 shadow-sm" style="background: #059669; border-radius: 8px;">
+                    <i class="bi bi-save"></i> Simpan Kegiatan
+                </button>
+            </div>
+        </form>
     </div>
-</form>
+</div>
 @endsection

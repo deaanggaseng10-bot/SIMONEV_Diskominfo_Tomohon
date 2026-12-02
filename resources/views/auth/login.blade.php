@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Masuk - SIMONEV Diskominfo Kota Tomohon</title>
-    
+
     <!-- Google Fonts & Bootstrap Icons -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
@@ -23,7 +23,7 @@
             position: relative;
             padding: 20px;
             /* BACKGROUND LOKAL GEDUNG DISKOMINFO TOMOHON */
-            background: linear-gradient(rgba(15, 23, 42, 0.75), rgba(15, 23, 42, 0.85)), url('{{ asset("images/Gedung Diskominfo Tomohon dalam Harmoni Digital.png") }}') center/cover no-repeat fixed;
+            background: linear-gradient(rgba(15, 23, 42, 0.75), rgba(15, 23, 42, 0.85)), url('{{ asset("images/kominfo.jpeg") }}') center/cover no-repeat fixed;
             overflow: hidden;
         }
 
@@ -185,7 +185,7 @@
         </form>
 
         <div class="auth-footer-links">
-            <a href="{{ url('/') }}">&larr; Kembali ke Halaman Utama</a>
+            <a href="{{ route('home') }}">&larr; Kembali ke Halaman Utama</a>
         </div>
     </div>
 

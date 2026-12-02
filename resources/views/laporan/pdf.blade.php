@@ -1,3 +1,31 @@
+<style>
+    .simonev-banner {
+        border-radius: 12px;
+        min-height: 98px;
+        background: linear-gradient(90deg, #0f2447 0%, #173a70 55%, #1d4ed8 100%);
+        box-shadow: 0 4px 14px rgba(15, 35, 70, 0.08);
+    }
+    .simonev-table {
+        font-size: 0.8125rem;
+    }
+    .simonev-table thead th {
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        padding-top: 0.65rem;
+        padding-bottom: 0.65rem;
+        white-space: nowrap;
+    }
+    .simonev-table tbody td {
+        padding-top: 0.55rem;
+        padding-bottom: 0.55rem;
+        vertical-align: middle;
+    }
+    .simonev-table .badge {
+        font-size: 0.7rem;
+        font-weight: 600;
+        padding: 0.25rem 0.5rem;
+    }
+</style>
 <!DOCTYPE html>
 <html lang="id">
 <head>

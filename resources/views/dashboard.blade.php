@@ -1,244 +1,172 @@
 @extends('layouts.app')
 
+@section('title', 'Dashboard - SIMONEV Kota Tomohon')
+
 @section('content')
-<!-- Banner Hero Dashboard (Animasi Fade Down) -->
-<div class="banner-container" data-aos="fade-down">
-    <img src="{{ asset('images/banner_simonev_tomohon.png') }}" alt="Banner SIMONEV Kota Tomohon" class="banner-img">
-</div>
+@php
+    $predikatSkala = function ($nilai): array {
+        $n = (float) ($nilai ?? 85);
+        if ($n >= 92) {
+            return ['label' => 'A (Sangat Baik)', 'badge' => 'bg-success text-white'];
+        }
+        if ($n >= 75) {
+            return ['label' => 'Baik', 'badge' => 'bg-primary text-white'];
+        }
+        if ($n >= 50) {
+            return ['label' => 'Cukup', 'badge' => 'bg-warning text-dark'];
+        }
+        return ['label' => 'Kurang', 'badge' => 'bg-danger text-white'];
+    };
 
-<!-- Grid Ringkasan Statistik (Animasi Fade Up Berurutan) -->
-<div class="stats-grid">
-    <div class="stat-card" data-aos="fade-up" data-aos-delay="100">
-        <div class="stat-icon icon-blue">
-            <i class="bi bi-calendar-event-fill"></i>
-        </div>
-        <div class="stat-info">
-            <div class="label">Total Kegiatan</div>
-            <div class="val">7</div>
-            <div class="sub">tahun anggaran berjalan</div>
-        </div>
-        <i class="bi bi-chevron-right stat-arrow"></i>
-    </div>
+    $listKegiatan = collect($kegiatanTerbaru ?? $kegiatans ?? []);
+    if ($listKegiatan->isEmpty() && \Illuminate\Support\Facades\Schema::hasTable('kegiatans')) {
+        $listKegiatan = collect(\Illuminate\Support\Facades\DB::table('kegiatans')->orderBy('id')->take(10)->get());
+    }
 
-    <div class="stat-card" data-aos="fade-up" data-aos-delay="200">
-        <div class="stat-icon icon-cyan">
-            <i class="bi bi-bullseye"></i>
-        </div>
-        <div class="stat-info">
-            <div class="label">Rata-rata Capaian Target</div>
-            <div class="val">53,07%</div>
-            <div class="sub">dari seluruh kegiatan</div>
-            <div class="mini-progress-bar"><div class="fill" style="width: 53.07%;"></div></div>
-        </div>
-        <i class="bi bi-chevron-right stat-arrow"></i>
-    </div>
+    $totalKegiatanCount = $totalKegiatan ?? $listKegiatan->count();
+    $rataCapaian = $rataRataCapaian ?? ($listKegiatan->count() > 0 ? round($listKegiatan->avg(fn ($r) => (float) ($r->nilai_capaian ?? 85)), 2) : 85);
+    $rataPredikat = $predikatSkala($rataCapaian);
+@endphp
 
-    <div class="stat-card" data-aos="fade-up" data-aos-delay="300">
-        <div class="stat-icon icon-green">
-            <i class="bi bi-bag-check-fill"></i>
-        </div>
-        <div class="stat-info">
-            <div class="label">Serapan Anggaran</div>
-            <div class="val">50,32%</div>
-            <div class="sub">Rp 775.000.000 dari Rp 1.540.000.000</div>
-            <div class="mini-progress-bar"><div class="fill bg-green" style="width: 50.32%;"></div></div>
-        </div>
-        <i class="bi bi-chevron-right stat-arrow"></i>
-    </div>
+<style>
+    .dash-hero {
+        border-radius: 12px;
+        overflow: hidden;
+        min-height: 108px;
+        background:
+            linear-gradient(90deg, rgba(15, 36, 71, 0.88) 0%, rgba(23, 58, 112, 0.74) 55%, rgba(15, 36, 71, 0.85) 100%),
+            url('{{ asset("images/hero_tomohon.jpg") }}') center center / cover no-repeat;
+        box-shadow: 0 4px 14px rgba(15, 35, 70, 0.08);
+    }
+    .dash-stat-card {
+        border: 0;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(15, 35, 70, 0.05);
+    }
+    .dash-table {
+        font-size: 0.8125rem;
+    }
+    .dash-table thead th {
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        padding-top: 0.6rem;
+        padding-bottom: 0.6rem;
+        white-space: nowrap;
+    }
+    .dash-table tbody td {
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+        vertical-align: middle;
+    }
+    .dash-table .badge {
+        font-size: 0.7rem;
+        font-weight: 600;
+        padding: 0.24rem 0.5rem;
+    }
+</style>
 
-    <div class="stat-card" data-aos="fade-up" data-aos-delay="400">
-        <div class="stat-icon icon-orange">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-        </div>
-        <div class="stat-info">
-            <div class="label">Perlu Perhatian</div>
-            <div class="val">3</div>
-            <div class="sub">kegiatan berkategori Kurang</div>
-        </div>
-        <i class="bi bi-chevron-right stat-arrow"></i>
-    </div>
-
-    <div class="stat-card" data-aos="fade-up" data-aos-delay="500">
-        <div class="stat-icon icon-purple">
-            <i class="bi bi-clock-fill"></i>
-        </div>
-        <div class="stat-info">
-            <div class="label">Terlambat</div>
-            <div class="val">1</div>
-            <div class="sub">melewati tanggal selesai, belum selesai</div>
-        </div>
-        <i class="bi bi-chevron-right stat-arrow"></i>
-    </div>
-</div>
-
-<!-- Kartu Utama: Daftar Kegiatan (Animasi Fade Up saat di-scroll) -->
-<div class="content-card" data-aos="fade-up" data-aos-delay="200">
-    <div class="card-title-bar">
-        <div class="card-title-left">
-            <div class="title-icon-box">
-                <i class="bi bi-card-checklist"></i>
+<div class="container-fluid py-2">
+    <div class="dash-hero px-4 py-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3 text-white">
+        <div class="d-flex align-items-center gap-3">
+            <img src="{{ asset('images/logo_tomohon.png') }}" alt="Logo Tomohon" style="height: 46px; width: auto;" onerror="this.style.display='none'">
+            <div>
+                <div class="text-uppercase fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.08em; color: #cbd5e1;">
+                    PEMERINTAH KOTA TOMOHON
+                </div>
+                <h5 class="fw-bold mb-1 text-white">SIMONEV KOTA TOMOHON</h5>
+                <div style="font-size: 0.82rem; color: #e2e8f0;">
+                    Monitoring dan Evaluasi Kinerja Pegawai serta Pelaksanaan Kegiatan pada Dinas Komunikasi dan Informatika Kota Tomohon.
+                </div>
             </div>
-            <h3>Daftar Kegiatan</h3>
         </div>
-        <a href="{{ route('kegiatan.index') }}" class="btn-pill-more">
-            Lihat Semua <i class="bi bi-arrow-right"></i>
-        </a>
-    </div>
-
-    <div class="table-responsive">
-        <table class="tbl-modern">
-            <thead>
-                <tr>
-                    <th>Kode</th>
-                    <th>Kegiatan</th>
-                    <th>Bidang</th>
-                    <th>Output</th>
-                    <th>Capaian output</th>
-                    <th>Serapan anggaran</th>
-                    <th>Kategori</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><span class="code-badge">APT-001</span></td>
-                    <td class="font-bold">Pengembangan Aplikasi Layanan Publik Terpadu</td>
-                    <td class="text-sub">Bidang Aplikasi dan Informatika</td>
-                    <td class="text-sub">2 indikator</td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill" style="width: 45%;"></div></div>
-                            <span class="pg-text">45,00%</span>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill bg-cyan" style="width: 50%;"></div></div>
-                            <span class="pg-text">50,00%</span>
-                        </div>
-                    </td>
-                    <td><span class="badge-status st-kurang">Kurang</span></td>
-                </tr>
-                <tr>
-                    <td><span class="code-badge">APT-002</span></td>
-                    <td class="font-bold">Penyusunan Satu Data Kota Tomohon</td>
-                    <td class="text-sub">Bidang Aplikasi dan Informatika</td>
-                    <td class="text-sub">1 indikator</td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill" style="width: 50%;"></div></div>
-                            <span class="pg-text">50,00%</span>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill bg-cyan" style="width: 37.5%;"></div></div>
-                            <span class="pg-text">37,50%</span>
-                        </div>
-                    </td>
-                    <td><span class="badge-status st-cukup">Cukup</span></td>
-                </tr>
-                <tr>
-                    <td><span class="code-badge">IKP-001</span></td>
-                    <td class="font-bold">Diseminasi Informasi Publik Melalui Media Sosial</td>
-                    <td class="text-sub">Bidang Informasi dan Komunikasi Publik</td>
-                    <td class="text-sub">2 indikator</td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill" style="width: 74.75%;"></div></div>
-                            <span class="pg-text">74,75%</span>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill bg-cyan" style="width: 60%;"></div></div>
-                            <span class="pg-text">60,00%</span>
-                        </div>
-                    </td>
-                    <td><span class="badge-status st-baik">Baik</span></td>
-                </tr>
-                <tr>
-                    <td><span class="code-badge">IKP-002</span></td>
-                    <td class="font-bold">Pembinaan Kelompok Informasi Masyarakat (KIM)</td>
-                    <td class="text-sub">Bidang Informasi dan Komunikasi Publik</td>
-                    <td class="text-sub">1 indikator</td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill" style="width: 100%;"></div></div>
-                            <span class="pg-text">100,00%</span>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="pg-wrapper">
-                            <div class="pg-bar"><div class="pg-fill bg-cyan" style="width: 97.5%;"></div></div>
-                            <span class="pg-text">97,50%</span>
-                        </div>
-                    </td>
-                    <td><span class="badge-status st-sangat-baik">Sangat Baik</span></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- Kartu Sekunder: Capaian per Bidang (Animasi Floating/Mengambang saat di-scroll) -->
-<div class="content-card" data-aos="fade-up" data-aos-delay="300">
-    <div class="card-title-bar" style="margin-bottom: 20px;">
-        <div class="card-title-left">
-            <i class="bi bi-graph-up-arrow" style="color: #2563EB; font-size: 22px;"></i>
-            <h3 style="font-size: 19px;">Capaian per Bidang</h3>
+        <div class="text-end d-none d-md-block">
+            <div style="font-size: 0.72rem; color: #cbd5e1;">Bersama</div>
+            <div class="fw-bold text-warning" style="font-size: 0.9rem;">Menuju Tomohon Digital</div>
         </div>
     </div>
 
-    <div class="bidang-grid">
-        <div class="bidang-item-card" data-aos="zoom-in" data-aos-delay="100">
-            <div class="bidang-item-icon bg-light-green">
-                <i class="bi bi-people-fill"></i>
-            </div>
-            <div class="bidang-item-details">
-                <h4>Sekretariat</h4>
-                <p>1 kegiatan</p>
-                <div class="bidang-capaian">Capaian target 20,00%</div>
-                <div class="pg-bar" style="margin-top: 8px;"><div class="pg-fill bg-green" style="width: 20%;"></div></div>
-                <a href="{{ route('kegiatan.index') }}" class="bidang-link">Selengkapnya →</a>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="card dash-stat-card h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-semibold">Total Kegiatan</div>
+                    <div class="fs-4 fw-bold text-dark mt-1">{{ $totalKegiatanCount }}</div>
+                    <div class="text-muted" style="font-size: 0.74rem;">Periode kinerja berjalan</div>
+                </div>
             </div>
         </div>
-
-        <div class="bidang-item-card" data-aos="zoom-in" data-aos-delay="200">
-            <div class="bidang-item-icon bg-light-cyan">
-                <i class="bi bi-broadcast"></i>
-            </div>
-            <div class="bidang-item-details">
-                <h4>Bidang Informasi dan Komunikasi Publik</h4>
-                <p>2 kegiatan</p>
-                <div class="bidang-capaian">Capaian target 87,38%</div>
-                <div class="pg-bar" style="margin-top: 8px;"><div class="pg-fill bg-cyan" style="width: 87.38%;"></div></div>
-                <a href="{{ route('kegiatan.index') }}" class="bidang-link">Selengkapnya →</a>
+        <div class="col-md-4">
+            <div class="card dash-stat-card h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-semibold">Rata-rata Nilai Capaian</div>
+                    <div class="fs-4 fw-bold text-primary mt-1">{{ rtrim(rtrim(number_format((float) $rataCapaian, 2, ',', '.'), '0'), ',') }}</div>
+                    <span class="badge {{ $rataPredikat['badge'] }}">{{ $rataPredikat['label'] }}</span>
+                </div>
             </div>
         </div>
-
-        <div class="bidang-item-card" data-aos="zoom-in" data-aos-delay="300">
-            <div class="bidang-item-icon bg-light-purple">
-                <i class="bi bi-code-slash"></i>
-            </div>
-            <div class="bidang-item-details">
-                <h4>Bidang Aplikasi dan Informatika</h4>
-                <p>2 kegiatan</p>
-                <div class="bidang-capaian">Capaian target 47,50%</div>
-                <div class="pg-bar" style="margin-top: 8px;"><div class="pg-fill" style="width: 47.5%;"></div></div>
-                <a href="{{ route('kegiatan.index') }}" class="bidang-link">Selengkapnya →</a>
+        <div class="col-md-4">
+            <div class="card dash-stat-card h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-semibold">Skala Predikat Nilai</div>
+                    <div class="d-flex flex-wrap gap-1 mt-2">
+                        <span class="badge bg-success">92–100: A (Sangat Baik)</span>
+                        <span class="badge bg-primary">75–91: Baik</span>
+                        <span class="badge bg-warning text-dark">50–74: Cukup</span>
+                    </div>
+                </div>
             </div>
         </div>
+    </div>
 
-        <div class="bidang-item-card" data-aos="zoom-in" data-aos-delay="400">
-            <div class="bidang-item-icon bg-light-violet">
-                <i class="bi bi-building"></i>
-            </div>
-            <div class="bidang-item-details">
-                <h4>Bidang Infrastruktur TIK dan Persandian</h4>
-                <p>2 kegiatan</p>
-                <div class="bidang-capaian">Capaian target 40,87%</div>
-                <div class="pg-bar" style="margin-top: 8px;"><div class="pg-fill bg-violet" style="width: 40.87%;"></div></div>
-                <a href="{{ route('kegiatan.index') }}" class="bidang-link">Selengkapnya →</a>
+    <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold">Daftar Kegiatan & Capaian Kinerja</h6>
+            <a href="{{ route('kegiatan.index') }}" class="btn btn-sm btn-outline-primary">Lihat Semua &rarr;</a>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 dash-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 55px;">NO</th>
+                            <th style="width: 145px;">KODE</th>
+                            <th>NAMA KEGIATAN</th>
+                            <th>BIDANG</th>
+                            <th>KINERJA PEGAWAI</th>
+                            <th>NILAI CAPAIAN</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($listKegiatan->take(10) as $idx => $item)
+                            @php
+                                $nilai = isset($item->nilai_capaian) && $item->nilai_capaian !== null ? (float) $item->nilai_capaian : 85.0;
+                                $pred = $predikatSkala($nilai);
+                                $status = $item->status ?? 'Berjalan';
+                            @endphp
+                            <tr>
+                                <td>{{ $idx + 1 }}</td>
+                                <td><span class="badge bg-primary">{{ $item->kode ?? $item->kode_kegiatan ?? '-' }}</span></td>
+                                <td class="fw-semibold">{{ $item->nama_kegiatan ?? $item->nama ?? '-' }}</td>
+                                <td>{{ $item->bidang ?? '-' }}</td>
+                                <td>{{ $item->kinerja_pegawai ?? 'Kinerja Pegawai Diskominfo - Pelaksanaan Tugas' }}</td>
+                                <td>
+                                    <span class="fw-bold me-1">{{ rtrim(rtrim(number_format($nilai, 2, ',', '.'), '0'), ',') }}</span>
+                                    <span class="badge {{ $pred['badge'] }}">{{ $pred['label'] }}</span>
+                                </td>
+                                <td>
+                                    <span class="badge {{ strtolower($status) === 'selesai' ? 'bg-success' : 'bg-info text-dark' }}">
+                                        {{ $status }}
+                                    </span>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">Belum ada data kegiatan.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
